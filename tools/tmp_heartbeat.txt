@@ -1,0 +1,11 @@
+﻿    def send_heartbeat(self):
+        """发送心跳到后端"""
+        try:
+            stats = self.get_stats()
+            resp = requests.post(
+                f"{self.config.BACKEND_URL}/face-recognition/worker/heartbeat",
+                json=stats,
+                timeout=self.config.API_TIMEOUT
+            )
+        except Exception:
+            pass

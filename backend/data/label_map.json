@@ -1,0 +1,12 @@
+{
+  "label_to_guest": {
+    "0": "test-001"
+  },
+  "guest_to_label": {
+    "test-001": 0
+  },
+  "guest_names": {
+    "test-001": "ZhangSan"
+  },
+  "next_label": 1
+}

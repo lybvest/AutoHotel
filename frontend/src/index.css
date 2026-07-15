@@ -1,0 +1,22 @@
+﻿* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+#root { min-height: 100vh; }
+
+.ant-layout-sider { box-shadow: 2px 0 8px rgba(0,0,0,0.15); }
+.ant-card { box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+
+/* 移动端适配 */
+@media (max-width: 768px) {
+  .ant-layout-sider { display: none; }
+  .ant-layout-content { margin: 8px !important; padding: 12px !important; }
+  .ant-card { margin-bottom: 8px; }
+  .ant-table { font-size: 12px; }
+  .ant-table-thead > tr > th,
+  .ant-table-tbody > tr > td { padding: 6px 4px !important; }
+}
+
+/* 打印样式 */
+@media print {
+  .ant-layout-sider, .ant-layout-header { display: none !important; }
+  .ant-layout-content { margin: 0 !important; padding: 0 !important; }
+}
