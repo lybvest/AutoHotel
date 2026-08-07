@@ -1,4 +1,4 @@
-﻿import pytest
+锘縤mport pytest
 import requests
 
 BASE = 'http://localhost:8000'
