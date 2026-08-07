@@ -6,6 +6,15 @@ def now_china():
     return datetime.now(timezone(timedelta(hours=8)))
 
 from sqlalchemy import Column, String, Integer, Float, Boolean, DateTime, ForeignKey, Text, Enum as SAEnum
+from app.core.config import settings
+
+# pgvector support
+try:
+    from pgvector.sqlalchemy import Vector
+    HAS_PGVECTOR = True
+except ImportError:
+    Vector = None
+    HAS_PGVECTOR = False
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 import enum
