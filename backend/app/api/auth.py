@@ -1,4 +1,4 @@
-﻿"""认证 API"""
+"""认证 API"""
 from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Header
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -57,8 +57,8 @@ async def require_auth(user: Staff | None = Depends(get_current_user)) -> Staff:
 # ── 路由 ──
 
 @router.post("/login", response_model=LoginResponse,
-             summary="????",
-             description="????????? remember_me ????30??????? JWT token?")
+             summary="用户登录",
+             description="验证账号密码，勾选 remember_me 则签发30天有效的 JWT token")
 async def login(data: LoginRequest, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(Staff).where(Staff.username == data.username))
     staff = result.scalar_one_or_none()
@@ -75,8 +75,8 @@ async def login(data: LoginRequest, db: AsyncSession = Depends(get_db)):
                          display_name=staff.display_name, role=staff.role)
 
 @router.post("/register",
-             summary="????",
-             description="????????????????????????????????")
+             summary="用户注册",
+             description="注册新用户账号，需要管理员权限")
 async def register(data: StaffCreate, db: AsyncSession = Depends(get_db)):
     existing = await db.execute(select(Staff).where(Staff.username == data.username))
     if existing.scalar_one_or_none():
@@ -90,8 +90,8 @@ async def register(data: StaffCreate, db: AsyncSession = Depends(get_db)):
     return {"message": "注册成功"}
 
 @router.get("/me",
-            summary="??????",
-            description="????????????????? JWT token??")
+            summary="当前用户信息",
+            description="返回当前登录用户的角色和权限信息")
 async def me(user: Staff = Depends(require_auth)):
     return {"username": user.username, "display_name": user.display_name, "role": user.role}
 

@@ -10,16 +10,16 @@ from app.services.alert_service import get_pending_alert_count
 router = APIRouter(prefix="/api/dashboard", tags=["仪表盘"])
 
 @router.get("/stats",
-            summary="?????",
-            description="??????/??/?????????????????")
+            summary="仪表盘统计",
+            description="房间状态/入住/营收/预警等核心指标")
 async def dashboard_stats(db: AsyncSession = Depends(get_db)):
     room_stats = await get_dashboard_stats(db)
     today = await get_today_stats(db)
     pending_alerts = await get_pending_alert_count(db)
     return {**room_stats, **today, "pending_alerts": pending_alerts}
 @router.get("/revenue-trend",
-            summary="?7?????",
-            description="????7???????? GROUP BY ??")
+            summary="近7天营收趋势",
+            description="返回最近7天每日营收数据，GROUP BY 日期")
 async def revenue_trend(db: AsyncSession = Depends(get_db)):
     from sqlalchemy import select, func
     from app.models.models import Booking, BookingStatus

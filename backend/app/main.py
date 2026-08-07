@@ -148,14 +148,14 @@ async def status_auto_transition_task():
         except Exception as e:
             import logging
             logging.getLogger("autohotel").warning(f"Status auto-transition task error: {e}")
-        # ??3: ??????
+        # 阶段3: 轨迹分析
         try:
             from app.services.trajectory_service import run_trajectory_analysis
             await run_trajectory_analysis(db)
         except Exception as e:
             logging.getLogger("autohotel").warning(f"Trajectory analysis error: {e}")
 
-        # ??4: Worker ????
+        # 阶段4: Worker 健康检查
         try:
             from app.services.surveillance_service import check_worker_health, check_camera_health
             await check_worker_health(db)
@@ -163,14 +163,14 @@ async def status_auto_transition_task():
         except Exception as e:
             logging.getLogger("autohotel").warning(f"Health check error: {e}")
 
-        # ??5: ???? & ???????
+        # 阶段5: 告警升级 & 长时无活动检测
         try:
             from app.services.alert_engine import run_alert_engine
             await run_alert_engine(db)
         except Exception as e:
             logging.getLogger("autohotel").warning(f"Alert engine error: {e}")
 
-        await asyncio.sleep(60)  # ???????
+        await asyncio.sleep(60)  # 每60秒执行一次
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):

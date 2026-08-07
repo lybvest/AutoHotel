@@ -6,13 +6,13 @@ from app.core.database import get_db
 from app.api.auth import require_auth
 from app.schemas.schemas import RoomCreate, RoomUpdate, RoomOut, RoomTypeCreate, RoomTypeOut, APIResponse
 from app.services import room_service
-from app.models.models import RoomType
+from app.models.models import RoomType, RoomStatus, Room
 
 router = APIRouter(prefix="/api/rooms", tags=["房间管理"])
 
 @router.get("/types", response_model=list[RoomTypeOut],
-            summary="????",
-            description="????????????????")
+            summary="查询房间列表",
+            description="支持按楼层、状态、房型筛选")
 async def list_room_types(db: AsyncSession = Depends(get_db)):
     return await room_service.get_room_types(db)
 
@@ -47,7 +47,7 @@ async def delete_room_type(type_id: str, db: AsyncSession = Depends(get_db),
 
 @router.get("", response_model=list[RoomOut],
             summary="??????",
-            description="???????????????(??200?)")
+            description="创建新房间（单个或批量，最多200间）")
 async def list_rooms(
     floor: int | None = Query(None), status: str | None = Query(None),
     limit: int = Query(200, ge=1, le=500),
@@ -64,8 +64,55 @@ async def create_room(data: RoomCreate, db: AsyncSession = Depends(get_db),
         raise HTTPException(400, "房间号已存在")
     return await room_service.create_room(db, data.model_dump())
 
+@router.get("/types/availability",
+            summary="获取房型及可用数量",
+            description="返回所有房型及其可用房间数、价格，用于自助入住选房")
+async def get_room_types_availability(db: AsyncSession = Depends(get_db)):
+    """获取房型列表，包含每种房型的可用房间数量和最低价格"""
+    from sqlalchemy import func as sql_func
+    from app.models.models import Room
+
+    # Get all active room types
+    result = await db.execute(select(RoomType).where(RoomType.is_active == True))
+    types = result.scalars().all()
+
+    availability = []
+    for rt in types:
+        # Count available rooms for this type
+        count_result = await db.execute(
+            select(sql_func.count(Room.id)).where(
+                Room.room_type_id == rt.id,
+                Room.status == RoomStatus.AVAILABLE
+            )
+        )
+        available_count = count_result.scalar() or 0
+
+        # Also count dirty rooms (can be cleaned quickly)
+        dirty_result = await db.execute(
+            select(sql_func.count(Room.id)).where(
+                Room.room_type_id == rt.id,
+                Room.status == RoomStatus.DIRTY
+            )
+        )
+        dirty_count = dirty_result.scalar() or 0
+
+        availability.append({
+            "room_type_id": rt.id,
+            "room_type_name": rt.name,
+            "room_type_code": rt.code,
+            "base_price": rt.base_price,
+            "capacity": rt.capacity,
+            "description": rt.description or "",
+            "amenities": rt.amenities or "",
+            "available_count": available_count,
+            "dirty_count": dirty_count,
+        })
+
+    return availability
+
+
 @router.get("/{room_id}", response_model=RoomOut,
-            summary="????",
+            summary="查询房间列表",
             description="???????????????????????")
 async def get_room_detail(room_id: str, db: AsyncSession = Depends(get_db)):
     room = await room_service.get_room(db, room_id)

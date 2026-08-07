@@ -95,9 +95,9 @@ async def smart_room_recommend(db: AsyncSession, guest_id_card: str | None = Non
         "room_number": r.room_number,
         "floor": r.floor,
         "status": r.status.value if hasattr(r.status, 'value') else str(r.status),
-        "room_type_name": room_type_map[r.room_type_id].name if r.room_type_id in room_type_map else "",
-        "room_type_code": room_type_map[r.room_type_id].code if r.room_type_id in room_type_map else "",
-        "base_price": room_type_map[r.room_type_id].base_price if r.room_type_id in room_type_map else 0,
+        "room_type_name": type_map[r.room_type_id].name if r.room_type_id in type_map else "",
+        "room_type_code": type_map[r.room_type_id].code if r.room_type_id in type_map else "",
+        "base_price": type_map[r.room_type_id].base_price if r.room_type_id in type_map else 0,
         "score": round(score(r), 1),
         "is_dirty": r.status == RoomStatus.DIRTY,
     } for r in ranked[:10]]

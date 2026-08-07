@@ -30,6 +30,7 @@ api.interceptors.response.use(
 
 // 房间
 export const getRooms = (params) => api.get('/rooms', { params });
+export const getRoomTypesAvailability = () => api.get('/rooms/types/availability');
 export const getRoomTypes = () => api.get('/rooms/types');
 export const createRoom = (data) => api.post('/rooms', data);
 export const updateRoom = (id, data) => api.put(`/rooms/${id}`, data);
