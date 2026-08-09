@@ -1,6 +1,6 @@
-﻿import { useState, useEffect, useMemo, useRef } from 'react';
+﻿import { useState, useEffect, useMemo } from 'react';
 import { Card, Spin, Tag, Tooltip, Button, DatePicker, Space } from 'antd';
-import { CalendarOutlined, LeftOutlined, RightOutlined } from '@ant-design/icons';
+import { CalendarOutlined, LeftOutlined, RightOutlined, ReloadOutlined } from '@ant-design/icons';
 import api from '../api';
 import dayjs from 'dayjs';
 
@@ -16,27 +16,25 @@ export default function CalendarPage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [weekOffset, setWeekOffset] = useState(0);
-  const cacheRef = useRef({});
-
+  const [refreshKey, setRefreshKey] = useState(0);
   const startDate = dayjs().add(weekOffset * 7, 'day').startOf('week').add(1, 'day');
   const endDate = startDate.add(13, 'day');
-  const cacheKey = startDate.format("YYYY-MM-DD") + "_" + endDate.format("YYYY-MM-DD");
 
   useEffect(() => {
+    let cancelled = false;
     const load = async () => {
-      if (cacheRef.current[cacheKey]) { setData(cacheRef.current[cacheKey]); setLoading(false); return; }
       setLoading(true);
       try {
         const res = await api.get('/calendar/room-status', {
           params: { start_date: startDate.format('YYYY-MM-DD'), end_date: endDate.format('YYYY-MM-DD') }
         });
-        setData(res.data);
-        cacheRef.current[cacheKey] = res.data;
+        if (!cancelled) setData(res.data);
       } catch (e) { console.error(e); }
-      setLoading(false);
+      if (!cancelled) setLoading(false);
     };
     load();
-  }, [weekOffset]);
+    return () => { cancelled = true; };
+  }, [weekOffset, refreshKey]);
 
   const dateRange = useMemo(() => {
     if (!data?.dates) return [];
