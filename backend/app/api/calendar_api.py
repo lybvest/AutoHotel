@@ -1,15 +1,26 @@
-﻿"""房态日历 API"""
-from datetime import datetime, timezone, timedelta, timedelta
+"""???? API"""
+from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.models.models import Room, Booking, BookingStatus, RoomStatus
 
+router = APIRouter(prefix="/api/calendar", tags=["????"])
 
-# Cache disabled for real-time accuracy
 
-router = APIRouter(prefix="/api/calendar", tags=["房态日历"])
+def _to_date(val):
+    if val is None:
+        return None
+    if hasattr(val, "date"):
+        return val.date()
+    if isinstance(val, str):
+        try:
+            return datetime.strptime(val[:10], "%Y-%m-%d").date()
+        except (ValueError, TypeError):
+            return None
+    return None
+
 
 @router.get("/room-status")
 async def room_calendar(
@@ -17,9 +28,8 @@ async def room_calendar(
     end_date: str = Query(""),
     db: AsyncSession = Depends(get_db)
 ):
-    """返回每个房间在日期范围内的状态矩阵"""
     today = datetime.now(timezone(timedelta(hours=8))).date()
-    # No cache - room status changes must be reflected immediately
+
     if not start_date:
         start = today
     else:
@@ -29,11 +39,9 @@ async def room_calendar(
     else:
         end = datetime.strptime(end_date, "%Y-%m-%d").date()
 
-    # 所有房间
     result = await db.execute(select(Room).order_by(Room.floor, Room.room_number))
     rooms = result.scalars().all()
 
-    # 所有订单（在日期范围内的）
     bookings_result = await db.execute(
         select(Booking).where(
             Booking.status.in_([BookingStatus.CONFIRMED, BookingStatus.CHECKED_IN]),
@@ -43,86 +51,92 @@ async def room_calendar(
     )
     bookings = bookings_result.scalars().all()
 
-    # 构建日期列表
     dates = []
     d = start
     while d <= end:
         dates.append(d.strftime("%Y-%m-%d"))
         d += timedelta(days=1)
 
-    # 构建房间状态矩阵
     room_matrix = []
     for room in rooms:
         row = {
             "room_id": room.id,
             "room_number": room.room_number,
             "floor": room.floor,
-            "status": room.status.value if hasattr(room.status, 'value') else str(room.status),
+            "status": room.status.value if hasattr(room.status, "value") else str(room.status),
             "dates": {}
         }
+
+        since_date = _to_date(room.status_since)
+        until_date = _to_date(room.status_until)
+
         for date_str in dates:
             date = datetime.strptime(date_str, "%Y-%m-%d").date()
-            # 默认该房间当天可用
             state = "available"
 
-            # 检查房间状态的时间范围 (status_since / status_until)
-            if room.status in (RoomStatus.DIRTY, RoomStatus.MAINTENANCE, RoomStatus.RESERVED, RoomStatus.OCCUPIED):
-                if room.status_since and room.status_until:
-                    # status_since/until are stored as naive local time, convert to date for comparison
-                    since_date = room.status_since.date() if hasattr(room.status_since, 'date') else room.status_since
-                    until_date = room.status_until.date() if hasattr(room.status_until, 'date') else room.status_until
-                    if since_date <= date <= until_date:
-                        if room.status == RoomStatus.DIRTY:
-                            state = "dirty"
-                        elif room.status == RoomStatus.MAINTENANCE:
-                            state = "maintenance"
-                        elif room.status == RoomStatus.OCCUPIED:
-                            state = "occupied"
-                        elif room.status == RoomStatus.RESERVED:
-                            state = "booked"
-                elif room.status_since and not room.status_until:
-                    since_date = room.status_since.date() if hasattr(room.status_since, 'date') else room.status_since
-                    if date >= since_date:
-                        if room.status == RoomStatus.DIRTY:
-                            state = "dirty"
-                        elif room.status == RoomStatus.MAINTENANCE:
-                            state = "maintenance"
-                        elif room.status == RoomStatus.OCCUPIED:
-                            state = "occupied"
-                        elif room.status == RoomStatus.RESERVED:
-                            state = "booked"
+            # ---- ???1: ??????? (??/??) ----
+            # ??????????????????? status_since/status_until ??????
+            if room.status in (RoomStatus.DIRTY, RoomStatus.MAINTENANCE):
+                if since_date is not None:
+                    in_range = date >= since_date
+                    if until_date is not None and date > until_date:
+                        in_range = False
+                    if in_range:
+                        state = "dirty" if room.status == RoomStatus.DIRTY else "maintenance"
+                else:
+                    # ??????????
+                    state = "dirty" if room.status == RoomStatus.DIRTY else "maintenance"
 
-            # 检查是否被预订（订单）
-            for bk in bookings:
-                if bk.room_id != room.id:
-                    continue
-                bk_check_in = bk.expected_check_in.date() if hasattr(bk.expected_check_in, 'date') else bk.expected_check_in
-                bk_check_out = bk.expected_check_out.date() if hasattr(bk.expected_check_out, 'date') else bk.expected_check_out
-                if bk_check_in <= date < bk_check_out:
-                    if bk.status == BookingStatus.CHECKED_IN:
-                        state = "occupied"
-                    elif state == "available":
-                        state = "booked"
-                    break
-            # 如果房间是脏房/维修但没有设置时间范围，全局生效
-            if state == "available" and not room.status_since:
-                if room.status == RoomStatus.DIRTY:
-                    state = "dirty"
-                elif room.status == RoomStatus.MAINTENANCE:
-                    state = "maintenance"
-                elif room.status == RoomStatus.OCCUPIED:
-                    state = "occupied"
-                elif room.status == RoomStatus.RESERVED:
-                    state = "booked"
+            # ---- ???2: ??????? (??/??) ----
+            # ????????????????????
+            if room.status in (RoomStatus.OCCUPIED, RoomStatus.RESERVED):
+                has_booking = False
+                for bk in bookings:
+                    if bk.room_id != room.id:
+                        continue
+                    has_booking = True
+                    bk_in = _to_date(bk.expected_check_in)
+                    bk_out = _to_date(bk.expected_check_out)
+                    if bk_in and bk_out and bk_in <= date < bk_out:
+                        if bk.status == BookingStatus.CHECKED_IN:
+                            state = "occupied"
+                        else:
+                            state = "booked"
+                        break
+                # ?????????????? status_since ????
+                # ???????????????? available?????
+                if not has_booking and state == "available":
+                    if since_date is not None:
+                        in_range = date >= since_date
+                        if until_date is not None and date > until_date:
+                            in_range = False
+                        if in_range:
+                            state = "occupied" if room.status == RoomStatus.OCCUPIED else "booked"
+                    else:
+                        state = "occupied" if room.status == RoomStatus.OCCUPIED else "booked"
+
+            # ---- ???3: ???????????? ----
+            if state == "available":
+                for bk in bookings:
+                    if bk.room_id != room.id:
+                        continue
+                    bk_in = _to_date(bk.expected_check_in)
+                    bk_out = _to_date(bk.expected_check_out)
+                    if bk_in and bk_out and bk_in <= date < bk_out:
+                        if bk.status == BookingStatus.CHECKED_IN:
+                            state = "occupied"
+                        else:
+                            state = "booked"
+                        break
+
             row["dates"][date_str] = state
+
         room_matrix.append(row)
 
-    result = {
+    return {
         "dates": dates,
         "rooms": room_matrix,
         "total_rooms": len(rooms),
         "start_date": start.strftime("%Y-%m-%d"),
         "end_date": end.strftime("%Y-%m-%d"),
     }
-# Cache disabled for real-time accuracy
-    return result

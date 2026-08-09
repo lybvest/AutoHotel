@@ -61,9 +61,8 @@ async def update_room(db: AsyncSession, room_id: str, data: dict):
         # Only clear status_until for AVAILABLE/DIRTY (they have no end time)
         # MAINTENANCE and RESERVED keep their user-set status_until
         new_status = data["status"]
-        if new_status in (RoomStatus.AVAILABLE, RoomStatus.DIRTY):
-            if "status_until" not in data:
-                data["status_until"] = None
+        if "status_until" not in data:
+            data["status_until"] = None
 
     # Parse datetime strings, convert to local time (Asia/Shanghai)
     for key in ("status_since", "status_until"):
