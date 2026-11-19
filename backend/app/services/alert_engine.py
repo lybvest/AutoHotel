@@ -5,6 +5,7 @@
 import asyncio
 from datetime import datetime, timezone, timedelta
 from sqlalchemy import select, update, func
+from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 from loguru import logger
 
@@ -24,6 +25,13 @@ DEFAULT_RULES = {
     "worker_heartbeat_timeout_seconds": 30,
     "notification_channels": "websocket,wechat,feishu",
 }
+
+
+def _ensure_aware(dt: datetime) -> datetime:
+    # SQLite DateTime 列读回的是 naive 时间，按北京时间补上时区再参与比较
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone(timedelta(hours=8)))
+    return dt
 
 
 async def get_rule(db: AsyncSession, key: str, default=None):
@@ -53,7 +61,7 @@ async def run_alert_escalation(db: AsyncSession):
     escalated = 0
 
     for alert in alerts:
-        age_minutes = (now - alert.created_at).total_seconds() / 60
+        age_minutes = (now - _ensure_aware(alert.created_at)).total_seconds() / 60
         if alert.severity == AlertSeverity.WARNING and age_minutes >= warn_minutes:
             alert.severity = AlertSeverity.CRITICAL
             alert.title = f"[Escalated] {alert.title}"
@@ -89,7 +97,9 @@ async def check_long_stay_no_activity(db: AsyncSession):
     hours_threshold = int(await get_rule(db, "long_stay_no_activity_hours", 24))
 
     result = await db.execute(
-        select(Booking).where(Booking.status == BookingStatus.CHECKED_IN)
+        select(Booking)
+        .options(selectinload(Booking.room), selectinload(Booking.guest))
+        .where(Booking.status == BookingStatus.CHECKED_IN)
     )
     bookings = result.scalars().all()
 
@@ -104,7 +114,7 @@ async def check_long_stay_no_activity(db: AsyncSession):
             .limit(1)
         )
         last_log = log_result.scalar()
-        last_activity = last_log.timestamp if last_log else booking.check_in_time
+        last_activity = _ensure_aware(last_log.timestamp) if last_log else _ensure_aware(booking.check_in_time)
         hours_since = (now - last_activity).total_seconds() / 3600
 
         if hours_since >= hours_threshold:

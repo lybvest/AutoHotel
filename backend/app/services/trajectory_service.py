@@ -6,6 +6,7 @@ import asyncio
 from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict
 from sqlalchemy import select, update, func, and_
+from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 from loguru import logger
 
@@ -32,6 +33,13 @@ def now_china():
     return datetime.now(timezone(timedelta(hours=8)))
 
 
+def _ensure_aware(dt: datetime) -> datetime:
+    # SQLite DateTime 列读回的是 naive 时间，按北京时间补上时区再参与比较
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone(timedelta(hours=8)))
+    return dt
+
+
 def is_curfew() -> bool:
     hour = now_china().hour
     return hour >= CURFEW_START and hour < CURFEW_END
@@ -55,7 +63,9 @@ def is_exit_zone(location: str) -> bool:
 async def detect_checkout(db: AsyncSession):
     now = now_china()
     result = await db.execute(
-        select(Booking).where(Booking.status == BookingStatus.CHECKED_IN)
+        select(Booking)
+        .options(selectinload(Booking.room), selectinload(Booking.guest))
+        .where(Booking.status == BookingStatus.CHECKED_IN)
     )
     bookings = result.scalars().all()
 
@@ -72,7 +82,7 @@ async def detect_checkout(db: AsyncSession):
 
         if not last_log:
             if booking.check_in_time:
-                hours_since_checkin = (now - booking.check_in_time).total_seconds() / 3600
+                hours_since_checkin = (now - _ensure_aware(booking.check_in_time)).total_seconds() / 3600
                 if hours_since_checkin > CHECKOUT_CONFIRM_HOURS:
                     await create_alert(
                         db, AlertType.LONG_STAY_NO_ACTIVITY,
@@ -82,7 +92,7 @@ async def detect_checkout(db: AsyncSession):
                     )
             continue
 
-        hours_since_last = (now - last_log.timestamp).total_seconds() / 3600
+        hours_since_last = (now - _ensure_aware(last_log.timestamp)).total_seconds() / 3600
 
         if is_exit_zone(last_log.camera_location):
             if hours_since_last >= CHECKOUT_CONFIRM_HOURS:
@@ -133,7 +143,9 @@ async def detect_night_out(db: AsyncSession):
     now = now_china()
     curfew_start = now.replace(hour=CURFEW_START, minute=0, second=0, microsecond=0)
     result = await db.execute(
-        select(Booking).where(Booking.status == BookingStatus.CHECKED_IN)
+        select(Booking)
+        .options(selectinload(Booking.room), selectinload(Booking.guest))
+        .where(Booking.status == BookingStatus.CHECKED_IN)
     )
     bookings = result.scalars().all()
 
@@ -151,7 +163,7 @@ async def detect_night_out(db: AsyncSession):
         if not exit_logs:
             continue
         last_exit = exit_logs[0]
-        hours_since_exit = (now - last_exit.timestamp).total_seconds() / 3600
+        hours_since_exit = (now - _ensure_aware(last_exit.timestamp)).total_seconds() / 3600
         has_returned = any(log.timestamp > last_exit.timestamp and not is_exit_zone(log.camera_location) for log in logs)
         if not has_returned and hours_since_exit >= NIGHT_OUT_RETURN_HOURS:
             await create_alert(
@@ -231,7 +243,7 @@ async def get_guest_current_status(db: AsyncSession, guest_id: str) -> dict:
         status = "outside"
     elif is_sensitive_zone(last.camera_location):
         status = "in_room_area"
-    hours_ago = (now_china() - last.timestamp).total_seconds() / 3600
+    hours_ago = (now_china() - _ensure_aware(last.timestamp)).total_seconds() / 3600
     if hours_ago > CHECKOUT_SUSPECT_HOURS:
         status = "likely_departed"
     return {

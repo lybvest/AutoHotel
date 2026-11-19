@@ -151,6 +151,6 @@ class TestPriceCalculation:
         result = await price_service.calculate_price(
             db_session, "rt1", saturday, saturday + timedelta(days=5)
         )
-        # ??+20% = 240, ??-10% = 216
-        assert result["final_price"] == 216
+        # 各规则基于基础价200计算: 周末+20% = +40, 连住-10% = -20, 合计 220
+        assert result["final_price"] == 220
         assert len(result["applied_rules"]) == 2

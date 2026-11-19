@@ -64,7 +64,7 @@ class TestCreateBooking:
         room = rooms.scalars().first()
 
         from app.models.models import BookingSource
-        with pytest.raises(ValueError, match="???"):
+        with pytest.raises(ValueError, match="黑名单"):
             await booking_service.create_booking(
                 db_with_guest,
                 {
@@ -94,7 +94,7 @@ class TestCreateBooking:
             room.status = RoomStatus.OCCUPIED
             await db_with_guest.commit()
 
-        with pytest.raises(ValueError, match="?????"):
+        with pytest.raises(ValueError, match="房间不可用"):
             await booking_service.create_booking(
                 db_with_guest,
                 {
@@ -112,7 +112,7 @@ class TestCreateBooking:
 class TestCheckInOut:
     async def test_full_check_in_check_out_cycle(self, db_with_guest: AsyncSession):
         """?????-????"""
-        from app.models.models import Room, BookingSource
+        from app.models.models import Room, RoomStatus, BookingSource
         rooms = await db_with_guest.execute(
             __import__("sqlalchemy").select(Room).where(Room.status == RoomStatus.AVAILABLE).limit(1)
         )
@@ -142,7 +142,6 @@ class TestCheckInOut:
         assert checked_in.total_price > 0
 
         # ??????
-        from app.models.models import Room, RoomStatus
         rooms_check = await db_with_guest.execute(
             __import__("sqlalchemy").select(Room).where(Room.id == room.id)
         )
@@ -185,7 +184,7 @@ class TestCheckInOut:
         await booking_service.check_in(db_with_guest, booking.id, operator="test")
         await booking_service.check_out(db_with_guest, booking.id, operator="test")
 
-        with pytest.raises(ValueError, match="???????"):
+        with pytest.raises(ValueError, match="订单未处于入住状态"):
             await booking_service.check_out(db_with_guest, booking.id, operator="test")
 
 

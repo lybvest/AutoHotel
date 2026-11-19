@@ -70,6 +70,7 @@ async def status_auto_transition_task():
     """后台任务：预订超时检测 + 过期清理"""
     from app.core.database import async_session
     from sqlalchemy import select, update
+    from sqlalchemy.orm import selectinload
     from app.models.models import Room, RoomStatus, Booking, BookingStatus, Alert, AlertType, AlertSeverity
     from datetime import datetime, timedelta, timezone
 
@@ -80,7 +81,9 @@ async def status_auto_transition_task():
 
                 # 阶段1: 检测未按时入住的预订（预计入住时间已过2小时）
                 result = await db.execute(
-                    select(Booking).where(
+                    select(Booking)
+                    .options(selectinload(Booking.guest))
+                    .where(
                         Booking.status == BookingStatus.CONFIRMED,
                         Booking.expected_check_in < now - timedelta(hours=2)
                     )
@@ -143,32 +146,31 @@ async def status_auto_transition_task():
                             db.add(log)
                     await db.commit()
                 except Exception as e:
-                    import logging
                     logging.getLogger("autohotel").warning(f"OTA sync failed: {e}")
+
+                # 阶段4: 轨迹分析
+                try:
+                    from app.services.trajectory_service import run_trajectory_analysis
+                    await run_trajectory_analysis(db)
+                except Exception as e:
+                    logging.getLogger("autohotel").warning(f"Trajectory analysis error: {e}")
+
+                # 阶段5: Worker 健康检查
+                try:
+                    from app.services.surveillance_service import check_worker_health, check_camera_health
+                    await check_worker_health(db)
+                    await check_camera_health(db)
+                except Exception as e:
+                    logging.getLogger("autohotel").warning(f"Health check error: {e}")
+
+                # 阶段6: 告警升级 & 长时无活动检测
+                try:
+                    from app.services.alert_engine import run_alert_engine
+                    await run_alert_engine(db)
+                except Exception as e:
+                    logging.getLogger("autohotel").warning(f"Alert engine error: {e}")
         except Exception as e:
-            import logging
             logging.getLogger("autohotel").warning(f"Status auto-transition task error: {e}")
-        # 阶段3: 轨迹分析
-        try:
-            from app.services.trajectory_service import run_trajectory_analysis
-            await run_trajectory_analysis(db)
-        except Exception as e:
-            logging.getLogger("autohotel").warning(f"Trajectory analysis error: {e}")
-
-        # 阶段4: Worker 健康检查
-        try:
-            from app.services.surveillance_service import check_worker_health, check_camera_health
-            await check_worker_health(db)
-            await check_camera_health(db)
-        except Exception as e:
-            logging.getLogger("autohotel").warning(f"Health check error: {e}")
-
-        # 阶段5: 告警升级 & 长时无活动检测
-        try:
-            from app.services.alert_engine import run_alert_engine
-            await run_alert_engine(db)
-        except Exception as e:
-            logging.getLogger("autohotel").warning(f"Alert engine error: {e}")
 
         await asyncio.sleep(60)  # 每60秒执行一次
 

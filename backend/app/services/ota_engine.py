@@ -1,6 +1,7 @@
 ﻿"""OTA 自动分房策略引擎"""
 from datetime import datetime, timezone, timedelta
 from sqlalchemy import select, func
+from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.models import Room, RoomType, RoomStatus, Booking, BookingStatus
 
@@ -8,7 +9,9 @@ class RoomAssignStrategy:
     @staticmethod
     async def by_room_type(db: AsyncSession, room_type_code: str) -> Room | None:
         result = await db.execute(
-            select(Room).where(
+            select(Room)
+            .options(selectinload(Room.room_type))
+            .where(
                 Room.room_type.has(RoomType.code == room_type_code),
                 Room.status == RoomStatus.AVAILABLE
             ).order_by(Room.floor, Room.room_number)
