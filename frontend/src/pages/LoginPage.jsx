@@ -1,7 +1,7 @@
-﻿import { useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Card, Form, Input, Button, message, Checkbox } from 'antd';
-import { UserOutlined, LockOutlined } from '@ant-design/icons';
+import { Form, Input, Button, message, Checkbox } from 'antd';
+import { UserOutlined, LockOutlined, HomeOutlined, VideoCameraOutlined, ClearOutlined } from '@ant-design/icons';
 import axios from 'axios';
 import useAuthStore from '../stores/authStore';
 
@@ -51,26 +51,53 @@ export default function LoginPage() {
   };
 
   return (
-    <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh', background: 'linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%)' }}>
-      <Card style={{ width: 400, boxShadow: '0 8px 32px rgba(0,0,0,0.3)' }} title={<div style={{ textAlign: 'center', fontSize: 24 }}>AutoHotel</div>}>
-        <Form form={form} onFinish={handleLogin} size='large' initialValues={{ username: 'admin', password: 'admin123' }}>
-          <Form.Item name='username' rules={[{ required: true, message: '请输入用户名' }]}>
-            <Input prefix={<UserOutlined />} placeholder='用户名' autoComplete='username' />
-          </Form.Item>
-          <Form.Item name='password' rules={[{ required: true, message: '请输入密码' }]}>
-            <Input.Password prefix={<LockOutlined />} placeholder='密码' autoComplete='current-password' />
-          </Form.Item>
-          <Form.Item>
-            <Checkbox checked={remember} onChange={e => setRemember(e.target.checked)}>记住登录状态</Checkbox>
-          </Form.Item>
-          <Form.Item>
-            <Button type='primary' htmlType='submit' loading={loading} block size='large'>登录</Button>
-          </Form.Item>
-        </Form>
-        <div style={{ textAlign: 'center', color: '#888', fontSize: 12 }}>
-          默认账号: admin / admin123
+    <div className="login-wrap">
+      <div className="login-brand">
+        <div className="login-brand-inner">
+          <div className="lb-mark">A</div>
+          <div className="lb-name">AutoHotel</div>
+          <div className="lb-sub">智慧酒店运营管理平台</div>
+          <div className="lb-rule" />
+          <ul className="lb-features">
+            <li>
+              <span className="lb-feat-icon"><HomeOutlined /></span>
+              房态总览 · 前台接待 · 订单预订一站式办理
+            </li>
+            <li>
+              <span className="lb-feat-icon"><VideoCameraOutlined /></span>
+              九路监控 · 客人轨迹追踪与陌生人预警
+            </li>
+            <li>
+              <span className="lb-feat-icon"><ClearOutlined /></span>
+              退房自动派发清洁任务，完成即归位上架
+            </li>
+          </ul>
         </div>
-      </Card>
+        <div className="lb-foot">SINCE 2026 · HOTEL OPERATION SUITE</div>
+      </div>
+      <div className="login-panel">
+        <div className="login-form-box">
+          <div className="login-form-title">欢迎回来</div>
+          <div className="login-form-sub">请登录您的管理账号，进入运营后台</div>
+          <Form form={form} onFinish={handleLogin} size="large" initialValues={{ username: 'admin', password: 'admin123' }}>
+            <Form.Item name="username" rules={[{ required: true, message: '请输入用户名' }]}>
+              <Input prefix={<UserOutlined style={{ color: '#b08d57' }} />} placeholder="用户名" autoComplete="username" />
+            </Form.Item>
+            <Form.Item name="password" rules={[{ required: true, message: '请输入密码' }]}>
+              <Input.Password prefix={<LockOutlined style={{ color: '#b08d57' }} />} placeholder="密码" autoComplete="current-password" />
+            </Form.Item>
+            <Form.Item style={{ marginBottom: 14 }}>
+              <Checkbox checked={remember} onChange={e => setRemember(e.target.checked)}>记住登录状态</Checkbox>
+            </Form.Item>
+            <Form.Item>
+              <Button type="primary" htmlType="submit" loading={loading} block size="large">登 录</Button>
+            </Form.Item>
+          </Form>
+          <div className="login-hint">
+            默认账号 admin / admin123 —— 演示环境仅限内部使用
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

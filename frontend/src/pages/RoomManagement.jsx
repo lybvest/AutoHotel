@@ -1,10 +1,10 @@
 ﻿import { useState, useEffect, useRef, useCallback } from "react";
-import { Card, Row, Col, Tag, Select, Spin, Modal, Form, Input, InputNumber, Button, message, Tabs, Popconfirm, Space, DatePicker, Tooltip, Radio } from "antd";
+import { Row, Col, Select, Spin, Modal, Form, Input, InputNumber, Button, message, Tabs, Popconfirm, DatePicker, Tooltip, Radio } from "antd";
 import { EnvironmentOutlined, DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined, ClockCircleOutlined, BookOutlined, UserOutlined, IdcardOutlined, PhoneOutlined } from "@ant-design/icons";
 import { getRooms, getRoomTypes, updateRoom, createRoom, deleteRoom, createBooking, getBookings } from "../api";
 import dayjs from "dayjs";
 
-const statusColors = { available: "#52c41a", occupied: "#f5222d", dirty: "#faad14", maintenance: "#bfbfbf", reserved: "#1890ff" };
+const statusColors = { available: "#3d8361", occupied: "#c4554d", dirty: "#d99a3d", maintenance: "#9aa3a0", reserved: "#4a7ba6" };
 const statusLabels = { available: "空闲", occupied: "已入住", dirty: "脏房", maintenance: "维修", reserved: "已预订" };
 
 export default function RoomManagement() {
@@ -148,9 +148,10 @@ export default function RoomManagement() {
 
   const formatTimeRange = (room) => {
     if (!room.status_since && !room.status_until) return null;
-    const since = room.status_since ? dayjs(room.status_since).format("MM/DD HH:mm") : "?";
-    const until = room.status_until ? dayjs(room.status_until).format("MM/DD HH:mm") : "?";
-    return `${since} ~ ${until}`;
+    return {
+      since: room.status_since ? dayjs(room.status_since).format("MM/DD HH:mm") : "未知",
+      until: room.status_until ? dayjs(room.status_until).format("MM/DD HH:mm") : "未定",
+    };
   };
 
   if (loading) return <Spin size="large" style={{ display: "block", margin: "100px auto" }} />;
@@ -165,40 +166,47 @@ export default function RoomManagement() {
           <Button icon={<ReloadOutlined />} onClick={() => loadRooms()}>刷新</Button>
         </Tooltip>
         {lastRefresh && <span style={{ fontSize: 12, color: "#999" }}>上次刷新: {dayjs(lastRefresh).format("HH:mm:ss")}</span>}
-        <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
-          {Object.entries(statusLabels).map(([k, v]) => <Tag key={k} color={statusColors[k]}>{v}</Tag>)}
+        <div style={{ marginLeft: "auto", display: "flex", gap: 14, flexWrap: "wrap" }}>
+          {Object.entries(statusLabels).map(([k, v]) => (
+            <span key={k} style={{ fontSize: 12.5, color: "#6b756f" }}>
+              <span className="legend-dot" style={{ background: statusColors[k] }} />{v}
+            </span>
+          ))}
         </div>
       </div>
       <Tabs activeKey={activeTab} onChange={setActiveTab} items={floors.map(floor => ({
         key: String(floor), label: <span><EnvironmentOutlined /> {floor}楼</span>,
         children: (
           <Row gutter={[12, 12]}>
-            {getFloorRooms(floor).map(room => {
+            {getFloorRooms(floor).map((room, idx) => {
               const isAvailable = room.status === "available";
-              const isReserved = room.status === "reserved";
+              const timeRange = formatTimeRange(room);
               return (
-              <Col key={room.id} span={4}>
-                <Card hoverable size="small"
-                  style={{ borderLeft: `4px solid ${statusColors[room.status]}`, cursor: "pointer" }}
-                  title={
-                    <Space>
-                      <span style={{ fontSize: 16, fontWeight: "bold" }}>{room.room_number}</span>
-                    </Space>
-                  }
-                  extra={
-                    <Space size={0}>
-                      <Tag color={statusColors[room.status]}>{statusLabels[room.status]}</Tag>
-                    </Space>
-                  }
-                  actions={[
-                    <Tooltip key="edit" title="编辑房间"><EditOutlined onClick={(e) => { e.stopPropagation(); handleRoomClick(room); }} /></Tooltip>,
-                    isAvailable && (
-                      <Tooltip key="book" title="快速预定">
-                        <BookOutlined style={{ color: "#1890ff" }} onClick={(e) => handleQuickBook(room, e)} />
+              <Col key={room.id} xs={12} sm={8} md={6} lg={4}>
+                <div className={`room-tile st-${room.status}`} style={{ animationDelay: `${idx * 30}ms` }} onClick={() => handleRoomClick(room)}>
+                  <div className="rt-head">
+                    <span className="rt-num">{room.room_number}</span>
+                    <span className="rt-status">{statusLabels[room.status]}</span>
+                  </div>
+                  <div className="rt-type">{room.room_type?.name || "-"}</div>
+                  <div className="rt-price">¥{room.room_type?.base_price ?? "-"}<span style={{ fontFamily: "var(--font-body)", fontSize: 11, color: "#8a918c" }}>/晚</span></div>
+                  {timeRange && (
+                    <div className="rt-time" title={`${timeRange.since} ~ ${timeRange.until}`}>
+                      <ClockCircleOutlined />
+                      <div className="rt-time-range">
+                        <span>{timeRange.since}</span>
+                        <span>→ {timeRange.until}</span>
+                      </div>
+                    </div>
+                  )}
+                  <div className="rt-actions" onClick={e => e.stopPropagation()}>
+                    <Tooltip title="编辑房间"><EditOutlined className="rt-edit" onClick={() => handleRoomClick(room)} /></Tooltip>
+                    {isAvailable && (
+                      <Tooltip title="快速预定">
+                        <BookOutlined className="rt-book" onClick={e => handleQuickBook(room, e)} />
                       </Tooltip>
-                    ),
+                    )}
                     <Popconfirm
-                      key="delete"
                       title="确认删除"
                       description={`确定要删除房间 ${room.room_number} 吗？`}
                       onConfirm={(e) => { e?.stopPropagation(); handleDelete(room); }}
@@ -207,20 +215,10 @@ export default function RoomManagement() {
                       cancelText="取消"
                       okButtonProps={{ danger: true }}
                     >
-                      <DeleteOutlined onClick={(e) => e.stopPropagation()} style={{ color: "#ff4d4f" }} />
+                      <DeleteOutlined className="rt-del" onClick={(e) => e.stopPropagation()} />
                     </Popconfirm>
-                  ].filter(Boolean)}
-                  onClick={() => handleRoomClick(room)}
-                >
-                  <div style={{ fontSize: 12, color: "#888" }}>{room.room_type?.name || "-"}</div>
-                  <div style={{ fontSize: 12, color: "#888" }}>{"¥"}{room.room_type?.base_price || "-"}/晚</div>
-                  {formatTimeRange(room) && (
-                    <div style={{ fontSize: 11, color: "#aaa", marginTop: 4 }}>
-                      <ClockCircleOutlined style={{ marginRight: 4 }} />
-                      {formatTimeRange(room)}
-                    </div>
-                  )}
-                </Card>
+                  </div>
+                </div>
               </Col>
             )})}
           </Row>
